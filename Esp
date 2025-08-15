@@ -1,0 +1,202 @@
+-- ESP + Noclip GUI Hub for Roblox
+-- Place in StarterPlayer > StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local localPlayer = Players.LocalPlayer
+local BOT_NAME = "BotNPC" -- Change to your bot's model name in Workspace
+
+-- Feature toggles
+local espEnabled = true
+local nameTagEnabled = true
+local highlightEnabled = true
+local noclipEnabled = true
+
+-----------------------------------------------------------
+-- GUI HUB
+-----------------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ESP_GUI_Hub"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 240, 0, 190)
+frame.Position = UDim2.new(0, 25, 0, 80)
+frame.BackgroundTransparency = 0.2
+frame.BackgroundColor3 = Color3.fromRGB(44,44,44)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1,0,0,32)
+title.Position = UDim2.new(0,0,0,0)
+title.Text = "ESP GUI Hub"
+title.TextColor3 = Color3.new(1,1,1)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 22
+title.Parent = frame
+
+local function makeButton(name, posY, defaultState, callback)
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(1,-16,0,32)
+	button.Position = UDim2.new(0,8,0,posY)
+	button.BackgroundColor3 = Color3.fromRGB(66,66,66)
+	button.TextColor3 = Color3.new(1,1,1)
+	button.Font = Enum.Font.SourceSansBold
+	button.TextSize = 18
+	button.Text = name .. ": " .. (defaultState and "ON" or "OFF")
+	button.Parent = frame
+	local state = defaultState
+	button.MouseButton1Click:Connect(function()
+		state = not state
+		button.Text = name .. ": " .. (state and "ON" or "OFF")
+		callback(state)
+	end)
+	return button
+end
+
+makeButton("ESP Boxes", 40, espEnabled, function(state) espEnabled = state end)
+makeButton("Name Tags", 80, nameTagEnabled, function(state) nameTagEnabled = state end)
+makeButton("Item Highlight", 120, highlightEnabled, function(state) highlightEnabled = state end)
+makeButton("Noclip", 160, noclipEnabled, function(state) noclipEnabled = state end)
+
+-----------------------------------------------------------
+-- ESP FUNCTIONALITY
+-----------------------------------------------------------
+local function createBox(model)
+	if espEnabled and not model:FindFirstChild("ESPBox") then
+		local box = Instance.new("BoxHandleAdornment")
+		box.Name = "ESPBox"
+		box.AlwaysOnTop = true
+		box.ZIndex = 5
+		box.Adornee = model
+		box.Color3 = Color3.fromRGB(255, 0, 0) -- red
+		box.Transparency = 0.5
+		box.Size = Vector3.new(2, 5, 1)
+		box.Parent = model
+	elseif not espEnabled and model:FindFirstChild("ESPBox") then
+		model.ESPBox:Destroy()
+	end
+end
+
+local function addNameTag(character, displayName)
+	local head = character:FindFirstChild("Head")
+	if head then
+		if nameTagEnabled and not head:FindFirstChild("NameTag") then
+			local billboard = Instance.new("BillboardGui")
+			billboard.Name = "NameTag"
+			billboard.Size = UDim2.new(0, 200, 0, 50)
+			billboard.StudsOffset = Vector3.new(0, 2, 0)
+			billboard.AlwaysOnTop = true
+			billboard.Parent = head
+
+			local textLabel = Instance.new("TextLabel")
+			textLabel.Size = UDim2.new(1, 0, 1, 0)
+			textLabel.BackgroundTransparency = 1
+			textLabel.Text = displayName
+			textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+			textLabel.TextStrokeTransparency = 0
+			textLabel.Font = Enum.Font.SourceSansBold
+			textLabel.TextScaled = true
+			textLabel.Parent = billboard
+		elseif not nameTagEnabled and head:FindFirstChild("NameTag") then
+			head.NameTag:Destroy()
+		end
+	end
+end
+
+local function highlightItem(tool)
+	if highlightEnabled and not tool:FindFirstChild("ESPHighlight") then
+		local highlight = Instance.new("Highlight")
+		highlight.Name = "ESPHighlight"
+		highlight.FillColor = Color3.fromRGB(255, 215, 0) -- gold
+		highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+		highlight.FillTransparency = 0.5
+		highlight.OutlineTransparency = 0
+		highlight.Parent = tool
+	elseif not highlightEnabled and tool:FindFirstChild("ESPHighlight") then
+		tool.ESPHighlight:Destroy()
+	end
+end
+
+local function setupESP(character, displayName)
+	if character:FindFirstChild("HumanoidRootPart") then
+		createBox(character.HumanoidRootPart)
+	end
+	addNameTag(character, displayName)
+
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") then
+			highlightItem(child)
+		end
+	end
+
+	character.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then
+			highlightItem(child)
+		end
+	end)
+end
+
+-- Apply to all players (except local)
+for _, player in ipairs(Players:GetPlayers()) do
+	if player ~= localPlayer and player.Character then
+		setupESP(player.Character, player.DisplayName)
+	end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	if player ~= localPlayer then
+		player.CharacterAdded:Connect(function(character)
+			setupESP(character, player.DisplayName)
+		end)
+	end
+end)
+
+-- Bot NPC ESP
+local bot = workspace:FindFirstChild(BOT_NAME)
+if bot and bot:IsA("Model") then
+	setupESP(bot, bot.Name)
+end
+
+-----------------------------------------------------------
+-- Noclip functionality
+-----------------------------------------------------------
+RunService.Stepped:Connect(function()
+	if noclipEnabled and localPlayer.Character then
+		for _, part in ipairs(localPlayer.Character:GetDescendants()) do
+			if part:IsA("BasePart") and part.CanCollide then
+				part.CanCollide = false
+			end
+		end
+	elseif not noclipEnabled and localPlayer.Character then
+		for _, part in ipairs(localPlayer.Character:GetDescendants()) do
+			if part:IsA("BasePart") and not part.CanCollide then
+				part.CanCollide = true
+			end
+		end
+	end
+end)
+
+-----------------------------------------------------------
+-- Refresh ESP when toggled
+-----------------------------------------------------------
+local function refreshAllESP()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= localPlayer and player.Character then
+			setupESP(player.Character, player.DisplayName)
+		end
+	end
+	if bot and bot:IsA("Model") then
+		setupESP(bot, bot.Name)
+	end
+end
+
+-- Refresh ESP when any button is toggled
+frame.Changed:Connect(function()
+	refreshAllESP()
+end)
